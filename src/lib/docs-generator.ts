@@ -21,7 +21,7 @@ export function generateMarkdownDocs(exchanges: CapturedExchange[]): string {
   const lines: string[] = [];
 
   lines.push('# API Documentation');
-  lines.push(`> Auto-generated from ${exchanges.length} captured requests by HTTP Observer`);
+  lines.push(`> Auto-generated from ${exchanges.length} captured requests by Wireflow`);
   lines.push(`> Generated on ${new Date().toLocaleString()}`);
   lines.push('');
   lines.push('## Table of Contents');

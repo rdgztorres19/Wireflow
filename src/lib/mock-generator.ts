@@ -66,7 +66,7 @@ ${[...routes.entries()].map(([key]) => {
 `;
 
   const packageJson = JSON.stringify({
-    name: 'http-observer-mock-server',
+    name: 'wireflow-mock-server',
     version: '1.0.0',
     description: 'Mock server generated from captured HTTP traffic',
     main: 'server.js',

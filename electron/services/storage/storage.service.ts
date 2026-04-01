@@ -9,12 +9,12 @@ class StorageService {
   private db: Database.Database;
 
   constructor() {
-    this.basePath = path.join(app.getPath('userData'), 'http-observer-data');
+    this.basePath = path.join(app.getPath('userData'), 'wireflow-data');
     if (!fs.existsSync(this.basePath)) {
       fs.mkdirSync(this.basePath, { recursive: true });
     }
 
-    this.db = new Database(path.join(this.basePath, 'http-observer.db'));
+    this.db = new Database(path.join(this.basePath, 'wireflow.db'));
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = NORMAL');
     this.initTables();
@@ -296,7 +296,7 @@ class StorageService {
       return JSON.stringify({
         log: {
           version: '1.2',
-          creator: { name: 'HTTP Observer', version: '1.0.0' },
+          creator: { name: 'Wireflow', version: '1.0.0' },
           entries: exchanges.map((ex) => ({
             startedDateTime: ex.timestamp,
             time: ex.response?.duration ?? 0,

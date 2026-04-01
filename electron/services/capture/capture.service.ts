@@ -89,9 +89,9 @@ class CaptureService {
     // The FIFO is key: no buffering, real-time line-by-line streaming.
 
     const ts = Date.now();
-    const fifoPath = join(tmpdir(), `httpobs-fifo-${ts}`);
-    const helperScript = join(tmpdir(), `httpobs-helper-${ts}.sh`);
-    const pidFile = join(tmpdir(), `httpobs-pid-${ts}`);
+    const fifoPath = join(tmpdir(), `wireflow-fifo-${ts}`);
+    const helperScript = join(tmpdir(), `wireflow-helper-${ts}.sh`);
+    const pidFile = join(tmpdir(), `wireflow-pid-${ts}`);
 
     // Step 1: Create the FIFO as the current user
     console.log('[capture] Creating FIFO at:', fifoPath);

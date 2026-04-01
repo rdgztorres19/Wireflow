@@ -5,7 +5,7 @@ export function AppLayout() {
   return (
     <>
       <Helmet>
-        <title>HTTP Observer</title>
+        <title>Wireflow</title>
       </Helmet>
       <Main />
     </>

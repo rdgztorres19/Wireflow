@@ -86,7 +86,7 @@ export function generatePostmanCollection(exchanges: CapturedExchange[]): string
 
   return JSON.stringify({
     info: {
-      name: 'HTTP Observer - Generated Collection',
+      name: 'Wireflow - Generated Collection',
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     item: items,

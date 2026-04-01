@@ -26,7 +26,7 @@ function createSplash(): void {
           <path d="M9 12l2 2 4-4"/>
         </svg>
       </div>
-      <div style="font-size:18px;font-weight:600">HTTP Observer</div>
+      <div style="font-size:18px;font-weight:600">Wireflow</div>
       <div style="width:40px;height:40px;border:3px solid rgba(255,255,255,0.15);border-top-color:rgba(255,255,255,0.6);border-radius:50%;animation:s .7s linear infinite"></div>
       <style>@keyframes s{to{transform:rotate(360deg)}}</style>
     </body></html>
@@ -42,7 +42,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
-    title: 'HTTP Observer',
+    title: 'Wireflow',
     show: false,
     backgroundColor: '#09090b',
     webPreferences: {

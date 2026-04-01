@@ -39,7 +39,7 @@ export function Header() {
         <div className="flex items-center gap-2.5">
           <Link to="/" className="shrink-0 flex items-center gap-2">
             <Shield className="size-5 text-primary" />
-            <span className="font-semibold">HTTP Observer</span>
+            <span className="font-semibold">Wireflow</span>
           </Link>
           {mobileMode && (
             <button
@@ -54,7 +54,7 @@ export function Header() {
         {!mobileMode && (
           <div className="flex items-center">
             <h1 className="text-lg font-semibold text-foreground">
-              {PAGE_TITLES[pathname] || 'HTTP Observer'}
+              {PAGE_TITLES[pathname] || 'Wireflow'}
             </h1>
           </div>
         )}

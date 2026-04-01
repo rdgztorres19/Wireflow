@@ -9,7 +9,7 @@ export function SidebarHeader() {
           <div className="size-[42px] rounded-xl bg-primary/10 flex items-center justify-center">
             <Shield className="size-6 text-primary" />
           </div>
-          <span className="text-mono font-semibold text-sm">HTTP Observer</span>
+          <span className="text-mono font-semibold text-sm">Wireflow</span>
         </Link>
       </div>
     </div>

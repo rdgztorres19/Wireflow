@@ -12,7 +12,7 @@ interface ExtractedVariable {
 export function generateCurlChainScript(exchanges: CapturedExchange[]): string {
   const lines: string[] = [
     '#!/bin/bash',
-    '# Auto-generated API flow script by HTTP Observer',
+    '# Auto-generated API flow script by Wireflow',
     '# This script reproduces a sequence of API calls with dynamic token/ID extraction',
     '',
     'set -e',

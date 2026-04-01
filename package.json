@@ -1,8 +1,8 @@
 {
-  "name": "http-observer",
+  "name": "wireflow",
   "version": "1.0.0",
   "private": true,
-  "description": "Cross-platform HTTP traffic observer with SSH and local machine support",
+  "description": "Cross-platform HTTP traffic monitor for debugging microservices",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -52,8 +52,8 @@
     "vite": "^v7.2.7"
   },
   "build": {
-    "appId": "com.httpobserver.app",
-    "productName": "HTTP Observer",
+    "appId": "com.wireflow.app",
+    "productName": "Wireflow",
     "icon": "public/icons/icon-1024.png",
     "directories": {
       "output": "release"

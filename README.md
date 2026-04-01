@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/icons/icon.svg" width="120" alt="HTTP Observer" />
+  <img src="public/icons/icon.svg" width="120" alt="Wireflow" />
 </p>
 
-<h1 align="center">HTTP Observer</h1>
+<h1 align="center">Wireflow</h1>
 
 <p align="center">
   <strong>Cross-platform HTTP traffic monitor for debugging microservices</strong>
@@ -18,9 +18,9 @@
 
 ---
 
-## What makes HTTP Observer different?
+## What makes Wireflow different?
 
-Unlike Charles Proxy, Fiddler, or Wireshark, HTTP Observer is designed specifically for **debugging microservices**:
+Unlike Charles Proxy, Fiddler, or Wireshark, Wireflow is designed specifically for **debugging microservices**:
 
 - **No proxy configuration needed** - passively sniffs traffic using tcpdump
 - **SSH remote capture** - monitor traffic on remote Linux servers from your Mac
@@ -120,7 +120,7 @@ Unlike Charles Proxy, Fiddler, or Wireshark, HTTP Observer is designed specifica
 ### Install
 ```bash
 git clone <repo-url>
-cd http-observer
+cd wireflow
 npm install --legacy-peer-deps
 npx electron-rebuild -f -w better-sqlite3
 ```
@@ -172,7 +172,7 @@ Use Postman, curl, your browser, or any tool normally. All HTTP traffic matching
 ## Architecture
 
 ```
-http-observer/
+wireflow/
 ├── electron/               # Main process (Node.js)
 │   ├── main.ts             # App window + lifecycle
 │   ├── preload.ts          # IPC bridge with channel whitelist
@@ -210,12 +210,12 @@ http-observer/
 
 All data is stored locally in:
 ```
-~/Library/Application Support/http-observer/http-observer-data/
+~/Library/Application Support/wireflow/wireflow-data/
 ```
 
 | File | Contents |
 |------|----------|
-| `http-observer.db` | SQLite database with exchanges, sessions, baselines, schemas, anomalies |
+| `wireflow.db` | SQLite database with exchanges, sessions, baselines, schemas, anomalies |
 | `connections.json` | Machine connection configurations |
 | `targets.json` | API target patterns |
 | `filters.json` | Saved search filters |

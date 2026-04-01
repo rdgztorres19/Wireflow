@@ -56,7 +56,7 @@ export default function SettingsPage() {
               <Shield className="size-6 text-primary" />
             </div>
             <div>
-              <div className="font-semibold">HTTP Observer</div>
+              <div className="font-semibold">Wireflow</div>
               <div className="text-sm text-muted-foreground">Version 1.0.0</div>
               <div className="text-xs text-muted-foreground mt-0.5">
                 Cross-platform HTTP traffic monitor with SSH support
