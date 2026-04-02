@@ -59,6 +59,25 @@ export interface SourceProcessInfo {
   cmdline?: string;
 }
 
+export interface ProcessDetail {
+  pid: number;
+  name: string;
+  cmdline: string;
+  cwd: string;
+  user: string;
+  startTime: string;
+  cpuPercent: string;
+  memoryMB: string;
+  memoryPercent: string;
+  threads: number;
+  openFiles: number;
+  env: Record<string, string>;
+  parentPid: number;
+  parentName: string;
+  children: Array<{ pid: number; name: string; cmdline: string }>;
+  ports: Array<{ port: number; state: string }>;
+}
+
 export interface CapturedExchange {
   id: string;
   request: HttpRequest;
@@ -131,4 +150,48 @@ export interface AppSettings {
   autoStartCapture: boolean;
   captureResponses: boolean;
   maxStoredExchanges: number;
+  healthCheckIntervalSec: number;
+  healthCheckEnabled: boolean;
+}
+
+// ─── Health Check ───────────────────────────────────────────────
+export interface HealthCheckTarget {
+  id: string;
+  name: string;
+  url: string;
+  method: 'GET' | 'HEAD';
+  expectedStatus?: number;
+  timeoutMs: number;
+  enabled: boolean;
+  machineId?: string;
+}
+
+export interface HealthCheckResult {
+  id: string;
+  targetId: string;
+  timestamp: string;
+  status: 'up' | 'down' | 'degraded';
+  statusCode?: number;
+  responseTimeMs?: number;
+  error?: string;
+}
+
+export interface HealthCheckSummary {
+  target: HealthCheckTarget;
+  currentStatus: 'up' | 'down' | 'degraded' | 'unknown';
+  uptimePercent: number;
+  avgResponseTime: number;
+  lastCheck?: HealthCheckResult;
+  history: HealthCheckResult[];
+}
+
+// ─── Process Log Fetch ──────────────────────────────────────────
+export type ProcessRuntime = 'systemd' | 'docker' | 'pm2' | 'plain' | 'launchd' | 'unknown';
+
+export interface ProcessLogResult {
+  pid: number;
+  runtime: ProcessRuntime;
+  logs: string;
+  source: string;
+  truncated: boolean;
 }

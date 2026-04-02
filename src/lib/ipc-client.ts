@@ -9,6 +9,11 @@ import type {
   ToolCheck,
   ReplayResult,
   SavedFilter,
+  ProcessDetail,
+  HealthCheckTarget,
+  HealthCheckResult,
+  HealthCheckSummary,
+  ProcessLogResult,
 } from '../../shared/types';
 
 declare global {
@@ -83,6 +88,9 @@ export const ipcClient = {
   checkTools: (): Promise<ToolCheck> =>
     window.electronAPI.invoke(IPC_CHANNELS.SYSTEM_CHECK_TOOLS) as Promise<ToolCheck>,
 
+  getProcessInfo: (pid: number, machineId: string): Promise<ProcessDetail | null> =>
+    window.electronAPI.invoke(IPC_CHANNELS.SYSTEM_PROCESS_INFO, pid, machineId) as Promise<ProcessDetail | null>,
+
   // ─── Sessions ──────────────────────────────────────
   listSessions: (): Promise<CaptureSession[]> =>
     window.electronAPI.invoke(IPC_CHANNELS.SESSION_LIST) as Promise<CaptureSession[]>,
@@ -112,4 +120,49 @@ export const ipcClient = {
 
   deleteFilter: (id: string): Promise<void> =>
     window.electronAPI.invoke(IPC_CHANNELS.FILTER_DELETE, id) as Promise<void>,
+
+  // ─── Health Monitor ────────────────────────────────
+  listHealthTargets: (): Promise<HealthCheckTarget[]> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_TARGET_LIST) as Promise<HealthCheckTarget[]>,
+
+  addHealthTarget: (target: HealthCheckTarget): Promise<HealthCheckTarget> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_TARGET_ADD, target) as Promise<HealthCheckTarget>,
+
+  updateHealthTarget: (target: HealthCheckTarget): Promise<HealthCheckTarget> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_TARGET_UPDATE, target) as Promise<HealthCheckTarget>,
+
+  deleteHealthTarget: (id: string): Promise<void> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_TARGET_DELETE, id) as Promise<void>,
+
+  startHealthMonitor: (intervalSec: number): Promise<void> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_START, intervalSec) as Promise<void>,
+
+  stopHealthMonitor: (): Promise<void> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_STOP) as Promise<void>,
+
+  checkHealthNow: (targetId: string): Promise<HealthCheckResult | null> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_CHECK_NOW, targetId) as Promise<HealthCheckResult | null>,
+
+  getHealthResults: (targetId: string, limit?: number): Promise<HealthCheckResult[]> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_GET_RESULTS, targetId, limit) as Promise<HealthCheckResult[]>,
+
+  getHealthSummaries: (): Promise<HealthCheckSummary[]> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_GET_SUMMARIES) as Promise<HealthCheckSummary[]>,
+
+  getHealthSettings: (): Promise<{ intervalSec: number; enabled: boolean }> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_GET_SETTINGS) as Promise<{ intervalSec: number; enabled: boolean }>,
+
+  saveHealthSettings: (settings: { intervalSec: number; enabled: boolean }): Promise<void> =>
+    window.electronAPI.invoke(IPC_CHANNELS.HEALTH_SAVE_SETTINGS, settings) as Promise<void>,
+
+  onHealthResult: (callback: (result: HealthCheckResult) => void): void =>
+    window.electronAPI.on(IPC_CHANNELS.HEALTH_ON_RESULT, callback as (...args: unknown[]) => void),
+
+  removeHealthListeners: (): void => {
+    window.electronAPI.removeAllListeners(IPC_CHANNELS.HEALTH_ON_RESULT);
+  },
+
+  // ─── Process Logs ──────────────────────────────────
+  fetchProcessLogs: (pid: number, machineId: string): Promise<ProcessLogResult> =>
+    window.electronAPI.invoke(IPC_CHANNELS.PROCESS_FETCH_LOGS, pid, machineId) as Promise<ProcessLogResult>,
 };

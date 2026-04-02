@@ -9,6 +9,8 @@ const ConnectionsPage = lazy(() => import('@/pages/connections'));
 const TargetsPage = lazy(() => import('@/pages/targets'));
 const SessionsPage = lazy(() => import('@/pages/sessions'));
 const SettingsPage = lazy(() => import('@/pages/settings'));
+const HealthMonitorPage = lazy(() => import('@/pages/health-monitor'));
+const ApiTesterPage = lazy(() => import('@/pages/api-tester'));
 
 function PageLoader() {
   return (
@@ -27,6 +29,8 @@ export function AppRoutingSetup() {
         <Route path="/connections" element={<Suspense fallback={<PageLoader />}><ConnectionsPage /></Suspense>} />
         <Route path="/targets" element={<Suspense fallback={<PageLoader />}><TargetsPage /></Suspense>} />
         <Route path="/sessions" element={<Suspense fallback={<PageLoader />}><SessionsPage /></Suspense>} />
+        <Route path="/health-monitor" element={<Suspense fallback={<PageLoader />}><HealthMonitorPage /></Suspense>} />
+        <Route path="/api-tester" element={<Suspense fallback={<PageLoader />}><ApiTesterPage /></Suspense>} />
         <Route path="/settings" element={<Suspense fallback={<PageLoader />}><SettingsPage /></Suspense>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

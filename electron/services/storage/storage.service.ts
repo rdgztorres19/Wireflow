@@ -2,7 +2,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import type { MachineConnection, ApiTarget, CaptureSession, CapturedExchange, SavedFilter } from '../../../shared/types';
+import type { MachineConnection, ApiTarget, CaptureSession, CapturedExchange, SavedFilter, HealthCheckTarget, HealthCheckResult, HealthCheckSummary, AppSettings } from '../../../shared/types';
 
 class StorageService {
   private basePath: string;
@@ -100,6 +100,36 @@ class StorageService {
         timestamp TEXT,
         value REAL,
         baseline REAL
+      );
+
+      CREATE TABLE IF NOT EXISTS health_targets (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        method TEXT DEFAULT 'GET',
+        expected_status INTEGER,
+        timeout_ms INTEGER DEFAULT 5000,
+        enabled INTEGER DEFAULT 1,
+        machine_id TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS health_results (
+        id TEXT PRIMARY KEY,
+        target_id TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        status TEXT NOT NULL,
+        status_code INTEGER,
+        response_time_ms INTEGER,
+        error TEXT,
+        FOREIGN KEY (target_id) REFERENCES health_targets(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_health_results_target ON health_results(target_id);
+      CREATE INDEX IF NOT EXISTS idx_health_results_timestamp ON health_results(timestamp);
+
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT
       );
     `);
   }
@@ -391,6 +421,87 @@ class StorageService {
   getSlowExchanges(limit = 10): CapturedExchange[] {
     return this.db.prepare('SELECT * FROM exchanges WHERE response_duration IS NOT NULL ORDER BY response_duration DESC LIMIT ?')
       .all(limit).map((r: any) => this.rowToExchange(r));
+  }
+
+  // ─── Health Targets (SQLite) ───────────────────────
+  getHealthTargets(): HealthCheckTarget[] {
+    return this.db.prepare('SELECT * FROM health_targets').all().map((r: any) => ({
+      id: r.id, name: r.name, url: r.url, method: r.method || 'GET',
+      expectedStatus: r.expected_status || undefined, timeoutMs: r.timeout_ms || 5000,
+      enabled: r.enabled === 1, machineId: r.machine_id || undefined,
+    }));
+  }
+
+  saveHealthTarget(target: HealthCheckTarget): void {
+    this.db.prepare(`
+      INSERT OR REPLACE INTO health_targets (id, name, url, method, expected_status, timeout_ms, enabled, machine_id)
+      VALUES (@id, @name, @url, @method, @expectedStatus, @timeoutMs, @enabled, @machineId)
+    `).run({
+      id: target.id, name: target.name, url: target.url, method: target.method,
+      expectedStatus: target.expectedStatus || null, timeoutMs: target.timeoutMs,
+      enabled: target.enabled ? 1 : 0, machineId: target.machineId || null,
+    });
+  }
+
+  deleteHealthTarget(id: string): void {
+    this.db.prepare('DELETE FROM health_results WHERE target_id = ?').run(id);
+    this.db.prepare('DELETE FROM health_targets WHERE id = ?').run(id);
+  }
+
+  // ─── Health Results (SQLite) ───────────────────────
+  insertHealthResult(result: HealthCheckResult): void {
+    this.db.prepare(`
+      INSERT INTO health_results (id, target_id, timestamp, status, status_code, response_time_ms, error)
+      VALUES (@id, @targetId, @timestamp, @status, @statusCode, @responseTimeMs, @error)
+    `).run({
+      id: result.id, targetId: result.targetId, timestamp: result.timestamp,
+      status: result.status, statusCode: result.statusCode || null,
+      responseTimeMs: result.responseTimeMs || null, error: result.error || null,
+    });
+  }
+
+  getHealthResults(targetId: string, limit = 1000): HealthCheckResult[] {
+    return this.db.prepare('SELECT * FROM health_results WHERE target_id = ? ORDER BY timestamp DESC LIMIT ?')
+      .all(targetId, limit).map((r: any) => ({
+        id: r.id, targetId: r.target_id, timestamp: r.timestamp,
+        status: r.status, statusCode: r.status_code || undefined,
+        responseTimeMs: r.response_time_ms || undefined, error: r.error || undefined,
+      }));
+  }
+
+  getHealthSummaries(): HealthCheckSummary[] {
+    const targets = this.getHealthTargets();
+    return targets.map((target) => {
+      const history = this.getHealthResults(target.id, 500);
+      const upCount = history.filter((r) => r.status === 'up').length;
+      const uptimePercent = history.length > 0 ? Math.round((upCount / history.length) * 10000) / 100 : 0;
+      const avgResponseTime = history.length > 0
+        ? Math.round(history.reduce((s, r) => s + (r.responseTimeMs || 0), 0) / history.length)
+        : 0;
+      return {
+        target,
+        currentStatus: history.length > 0 ? history[0].status : 'unknown' as const,
+        uptimePercent,
+        avgResponseTime,
+        lastCheck: history[0],
+        history: history.reverse(),
+      };
+    });
+  }
+
+  cleanOldHealthResults(daysToKeep = 7): void {
+    const cutoff = new Date(Date.now() - daysToKeep * 86400000).toISOString();
+    this.db.prepare('DELETE FROM health_results WHERE timestamp < ?').run(cutoff);
+  }
+
+  // ─── App Settings (SQLite) ────────────────────────
+  getSetting(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as any;
+    return row?.value || null;
+  }
+
+  saveSetting(key: string, value: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)').run(key, value);
   }
 }
 

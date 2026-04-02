@@ -19,13 +19,16 @@ interface ChainNode {
 export function detectChains(exchanges: CapturedExchange[]): ChainNode[] {
   if (exchanges.length === 0) return [];
 
-  const sorted = [...exchanges].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  // Limit to last 500 exchanges to prevent performance issues
+  const recent = exchanges.length > 500 ? exchanges.slice(-500) : exchanges;
+  const sorted = [...recent].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
   const used = new Set<string>();
   const chains: ChainNode[] = [];
   const CHAIN_WINDOW_MS = 200; // requests within 200ms are part of the same chain
 
   for (const ex of sorted) {
     if (used.has(ex.id)) continue;
+    if (chains.length >= 100) break; // Limit total chains
 
     // Find children: requests that happened right after this one,
     // where the source process matches the destination of the parent
@@ -44,23 +47,26 @@ export function detectChains(exchanges: CapturedExchange[]): ChainNode[] {
   return chains;
 }
 
-function findChildren(parent: CapturedExchange, all: CapturedExchange[], used: Set<string>, windowMs: number): ChainNode[] {
+function findChildren(parent: CapturedExchange, all: CapturedExchange[], used: Set<string>, windowMs: number, depth = 0): ChainNode[] {
+  if (depth > 5) return []; // Prevent deep recursion
   const parentTime = new Date(parent.timestamp).getTime();
   const parentDestPort = parent.request.destPort;
   const children: ChainNode[] = [];
 
   for (const ex of all) {
     if (used.has(ex.id) || ex.id === parent.id) continue;
+    if (children.length >= 10) break; // Limit children per node
     const exTime = new Date(ex.timestamp).getTime();
 
     // Must be within the time window after the parent
-    if (exTime < parentTime || exTime > parentTime + windowMs + (parent.response?.duration || 100)) continue;
+    if (exTime < parentTime) continue;
+    if (exTime > parentTime + windowMs + (parent.response?.duration || 100)) break; // sorted, so no more matches
 
     // The source port of the child should be from the same server that received the parent
     // (the server on destPort received parent's request, then made this outgoing request)
     if (ex.request.destPort !== parentDestPort) {
-      const subChildren = findChildren(ex, all, used, windowMs);
       used.add(ex.id);
+      const subChildren = findChildren(ex, all, used, windowMs, depth + 1);
       children.push({
         exchange: ex,
         children: subChildren,

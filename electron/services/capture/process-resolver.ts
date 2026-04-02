@@ -9,9 +9,10 @@ interface PortProcessMap {
 /**
  * Resolves which process owns a given source port.
  *
- * Uses `sudo ss -tnpe` to get ALL connections with process info.
- * Without sudo, ss won't show PIDs of other users' processes.
- * Runs every second to catch short-lived ephemeral ports.
+ * Two strategies combined:
+ * 1. Background polling: `ss -tnpe` every 500ms builds a port->process cache
+ * 2. On-demand lookup: when a request arrives and cache misses, does a targeted
+ *    `ss -tnp sport = :PORT` immediately for that specific port
  */
 export class ProcessResolver {
   private connection: MachineConnection;
@@ -20,74 +21,128 @@ export class ProcessResolver {
   private portMap: PortProcessMap = {};
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private lastRefresh = 0;
+  private pendingLookups = new Map<string, Promise<SourceProcessInfo | null>>();
+  private isDarwin: boolean;
 
   constructor(connection: MachineConnection) {
     this.connection = connection;
+    // SSH remotes are always Linux; local depends on platform
+    this.isDarwin = connection.type === 'local' && process.platform === 'darwin';
 
     if (connection.type === 'ssh') {
       this.connectSsh();
     }
 
-    // Refresh every 1 second to catch ephemeral ports before they close
+    // Background poll every 500ms
     this.refreshPortMap();
-    this.refreshTimer = setInterval(() => this.refreshPortMap(), 1000);
+    this.refreshTimer = setInterval(() => this.refreshPortMap(), 500);
   }
 
   async resolve(sourceIp: string, sourcePort: number): Promise<SourceProcessInfo | null> {
-    const info = this.portMap[String(sourcePort)];
-    if (info) return info;
+    const portStr = String(sourcePort);
 
-    // Quick refresh if stale
-    if (Date.now() - this.lastRefresh > 2000) {
-      await this.refreshPortMap();
-      return this.portMap[String(sourcePort)] || null;
+    // Check cache first
+    const cached = this.portMap[portStr];
+    if (cached) return cached;
+
+    // On-demand targeted lookup for this specific port
+    // Deduplicate concurrent lookups for the same port
+    if (!this.pendingLookups.has(portStr)) {
+      const lookup = this.targetedLookup(sourcePort);
+      this.pendingLookups.set(portStr, lookup);
+      lookup.finally(() => this.pendingLookups.delete(portStr));
     }
 
-    return null;
+    return this.pendingLookups.get(portStr)!;
+  }
+
+  /**
+   * Targeted lookup: ask ss for a specific port only.
+   * Much faster than full `ss -tnp` and more likely to catch
+   * short-lived connections.
+   */
+  private async targetedLookup(port: number): Promise<SourceProcessInfo | null> {
+    try {
+      let output: string;
+
+      if (this.isDarwin) {
+        // macOS: use lsof to find process by source port
+        const cmd = `lsof -i TCP:${port} -n -P 2>/dev/null | grep -v LISTEN`;
+        output = await this.execCmd(cmd);
+        if (!output) return null;
+        const info = this.parseLsofProcess(output);
+        if (info) this.portMap[String(port)] = info;
+        return info;
+      }
+
+      const cmd = `ss -tnpe sport = :${port} 2>/dev/null`;
+      if (this.connection.type === 'local') {
+        output = await this.execCmd(cmd);
+      } else {
+        output = await this.execRemoteCmd(cmd);
+      }
+
+      if (!output) return null;
+      const info = this.parseFirstProcess(output);
+      if (info) this.portMap[String(port)] = info;
+      return info;
+    } catch {
+      return null;
+    }
   }
 
   private async refreshPortMap(): Promise<void> {
     try {
       let output: string;
 
+      if (this.isDarwin) {
+        // macOS: use lsof for all TCP connections with process info
+        output = await this.execCmd('lsof -i TCP -n -P -F pcn 2>/dev/null');
+        if (output) {
+          this.parseLsofBulk(output);
+          this.lastRefresh = Date.now();
+        }
+        return;
+      }
+
       if (this.connection.type === 'local') {
-        output = await this.execLocal();
+        output = await this.execCmd('ss -tnpe 2>/dev/null || ss -tnp 2>/dev/null');
       } else {
-        output = await this.execRemote();
+        output = await this.execRemoteCmd(
+          this.connection.password
+            ? `echo '${this.connection.password.replace(/'/g, "'\\''")}' | sudo -S ss -tnpe 2>/dev/null`
+            : 'sudo ss -tnpe 2>/dev/null || ss -tnp 2>/dev/null'
+        );
       }
 
       if (!output) return;
-      this.parseSSOutput(output);
+      this.parseBulkOutput(output);
       this.lastRefresh = Date.now();
     } catch {
       // ignore
     }
   }
 
-  /**
-   * Parse ss -tnp output. Example lines:
-   *
-   * ESTAB  0  0  127.0.0.1:42944  127.0.0.1:8089  users:(("node",pid=1234,fd=12))
-   * ESTAB  0  0  [::1]:42944      [::1]:8089       users:(("node",pid=1234,fd=12))
-   * ESTAB  0  0  192.168.1.50:38712  192.168.1.100:8089  users:(("python3",pid=5678,fd=5))
-   *
-   * We need to extract:
-   * - Local port (column 4) -> this is the source port of the outgoing connection
-   * - Process name and PID from the users:(...) part
-   *
-   * We store BOTH the local port AND the peer port mappings so we can match
-   * regardless of which side tcpdump captured.
-   */
-  private parseSSOutput(output: string): void {
+  /** Parse first process info found in ss output */
+  private parseFirstProcess(output: string): SourceProcessInfo | null {
+    for (const line of output.split('\n')) {
+      if (!line.includes('users:(')) continue;
+      const match = line.match(/users:\(\("([^"]+)",pid=(\d+)/);
+      if (match) {
+        return { pid: parseInt(match[2], 10), name: match[1] };
+      }
+    }
+    return null;
+  }
+
+  /** Parse full ss output into port map */
+  private parseBulkOutput(output: string): void {
     const newMap: PortProcessMap = {};
 
     for (const line of output.split('\n')) {
-      // Must have process info
       if (!line.includes('users:(')) continue;
-      // Skip LISTEN sockets - we want ESTAB connections
       if (line.startsWith('LISTEN')) continue;
 
-      // Extract process name and PID
       const processMatch = line.match(/users:\(\("([^"]+)",pid=(\d+)/);
       if (!processMatch) continue;
 
@@ -96,14 +151,10 @@ export class ProcessResolver {
         name: processMatch[1],
       };
 
-      // Parse columns: State Recv-Q Send-Q LocalAddr:Port PeerAddr:Port Process
-      // Split by whitespace, but address:port can have brackets for IPv6
+      // Parse columns to extract ports
       const parts = line.trim().split(/\s+/);
-      // Find address:port patterns - they contain ':'
-      // Typically parts[3] = local addr:port, parts[4] = peer addr:port
       for (let i = 3; i <= 4 && i < parts.length; i++) {
         const addrPort = parts[i];
-        // Extract port: last ':' followed by digits
         const lastColon = addrPort.lastIndexOf(':');
         if (lastColon >= 0) {
           const port = addrPort.substring(lastColon + 1);
@@ -114,49 +165,98 @@ export class ProcessResolver {
       }
     }
 
-    // Merge into existing map
     Object.assign(this.portMap, newMap);
 
-    // Prevent map from growing too large
+    // Prevent unbounded growth
     const keys = Object.keys(this.portMap);
     if (keys.length > 10000) {
       const toDelete = keys.slice(0, keys.length - 5000);
-      for (const k of toDelete) {
-        delete this.portMap[k];
-      }
+      for (const k of toDelete) delete this.portMap[k];
     }
   }
 
-  private execLocal(): Promise<string> {
+  /** Parse single lsof output line to get process info (macOS targeted lookup) */
+  private parseLsofProcess(output: string): SourceProcessInfo | null {
+    // lsof output: COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
+    for (const line of output.split('\n')) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length < 9) continue;
+      if (parts[0] === 'COMMAND') continue; // header
+      const name = parts[0];
+      const pid = parseInt(parts[1], 10);
+      if (!isNaN(pid)) {
+        return { pid, name };
+      }
+    }
+    return null;
+  }
+
+  /** Parse lsof -F pcn bulk output for macOS (field-mode output) */
+  private parseLsofBulk(output: string): void {
+    const newMap: PortProcessMap = {};
+    let currentPid = 0;
+    let currentName = '';
+
+    for (const line of output.split('\n')) {
+      if (!line) continue;
+      const prefix = line[0];
+      const value = line.substring(1);
+
+      switch (prefix) {
+        case 'p':
+          currentPid = parseInt(value, 10);
+          break;
+        case 'c':
+          currentName = value;
+          break;
+        case 'n': {
+          // n field: e.g. "127.0.0.1:9089->127.0.0.1:52341" or "localhost:9089"
+          if (!currentPid || !currentName) break;
+          // Extract all ports from the connection string
+          const portMatches = value.match(/:(\d+)/g);
+          if (portMatches) {
+            const info: SourceProcessInfo = { pid: currentPid, name: currentName };
+            for (const pm of portMatches) {
+              const port = pm.substring(1);
+              newMap[port] = info;
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    Object.assign(this.portMap, newMap);
+
+    // Prevent unbounded growth
+    const keys = Object.keys(this.portMap);
+    if (keys.length > 10000) {
+      const toDelete = keys.slice(0, keys.length - 5000);
+      for (const k of toDelete) delete this.portMap[k];
+    }
+  }
+
+  private execCmd(cmd: string): Promise<string> {
     return new Promise((resolve) => {
-      // On local machine, use child_process
       const { exec } = require('node:child_process');
-      // Try with sudo first (needed to see PIDs of other processes)
-      exec('ss -tnpe 2>/dev/null || ss -tnp 2>/dev/null', { timeout: 3000 }, (_err: unknown, stdout: string) => {
+      exec(cmd, { timeout: 2000 }, (_err: unknown, stdout: string) => {
         resolve(stdout || '');
       });
     });
   }
 
-  private execRemote(): Promise<string> {
+  private execRemoteCmd(cmd: string): Promise<string> {
     return new Promise((resolve) => {
       if (!this.sshClient || !this.sshReady) {
         resolve('');
         return;
       }
 
-      // Use sudo on remote to see all process PIDs
-      // Pipe password via stdin for sudo -S
-      const password = this.connection.password || '';
-      const cmd = password
-        ? `echo '${password.replace(/'/g, "'\\''")}' | sudo -S ss -tnpe 2>/dev/null`
-        : 'sudo ss -tnpe 2>/dev/null || ss -tnp 2>/dev/null';
-
       this.sshClient.exec(cmd, (err, stream) => {
         if (err) { resolve(''); return; }
         let out = '';
         stream.on('data', (data: Buffer) => { out += data.toString(); });
-        stream.stderr.on('data', () => { /* ignore sudo password prompt output */ });
+        stream.stderr.on('data', () => { /* ignore */ });
         stream.on('close', () => resolve(out));
         stream.on('error', () => resolve(''));
       });
@@ -188,7 +288,7 @@ export class ProcessResolver {
 
     client.on('ready', () => {
       this.sshReady = true;
-      console.log('[process-resolver] SSH connected for process lookups');
+      console.log('[process-resolver] SSH connected');
     });
 
     client.on('error', () => { this.sshReady = false; });

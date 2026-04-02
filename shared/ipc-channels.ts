@@ -23,6 +23,7 @@ export const IPC_CHANNELS = {
   // System
   SYSTEM_GET_PLATFORM: 'system:get-platform',
   SYSTEM_CHECK_TOOLS: 'system:check-tools',
+  SYSTEM_PROCESS_INFO: 'system:process-info',
 
   // Sessions
   SESSION_SAVE: 'session:save',
@@ -44,6 +45,23 @@ export const IPC_CHANNELS = {
   FILTER_LIST: 'filter:list',
   FILTER_SAVE: 'filter:save',
   FILTER_DELETE: 'filter:delete',
+
+  // Health Monitor
+  HEALTH_TARGET_LIST: 'health:target:list',
+  HEALTH_TARGET_ADD: 'health:target:add',
+  HEALTH_TARGET_UPDATE: 'health:target:update',
+  HEALTH_TARGET_DELETE: 'health:target:delete',
+  HEALTH_START: 'health:start',
+  HEALTH_STOP: 'health:stop',
+  HEALTH_CHECK_NOW: 'health:check-now',
+  HEALTH_GET_RESULTS: 'health:get-results',
+  HEALTH_GET_SUMMARIES: 'health:get-summaries',
+  HEALTH_ON_RESULT: 'health:on-result',
+  HEALTH_GET_SETTINGS: 'health:get-settings',
+  HEALTH_SAVE_SETTINGS: 'health:save-settings',
+
+  // Process Logs
+  PROCESS_FETCH_LOGS: 'process:fetch-logs',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

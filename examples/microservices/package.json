@@ -1,0 +1,17 @@
+{
+  "name": "wireflow-test-microservices",
+  "version": "1.0.0",
+  "description": "3 microservices that call each other for testing Wireflow",
+  "scripts": {
+    "start": "node start-all.js",
+    "gateway": "node gateway.js",
+    "users": "node user-service.js",
+    "orders": "node order-service.js",
+    "traffic": "node traffic-generator.js"
+  },
+  "dependencies": {
+    "express": "^4.18.0",
+    "cors": "^2.8.5",
+    "uuid": "^9.0.0"
+  }
+}

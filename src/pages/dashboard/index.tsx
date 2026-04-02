@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Activity, Server, AlertTriangle, ArrowUpRight, Radio, Zap, Heart, Gauge, FileWarning, GitBranch, Bug } from 'lucide-react';
+import { useEffect, useState, useCallback, type ReactNode } from 'react';
+import { Activity, Server, AlertTriangle, ArrowUpRight, Radio, Zap, Heart, Gauge, FileWarning, GitBranch, Bug, Maximize2, X } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from 'recharts';
 import { cn } from '@/lib/utils';
 import { useCaptureStore } from '@/hooks/use-capture-store';
@@ -79,31 +79,27 @@ export default function DashboardPage() {
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* RPS Line Chart */}
-        <div className="lg:col-span-2 rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center px-5 min-h-14 border-b border-border">
-            <h3 className="text-base font-semibold">Requests / Second</h3>
-          </div>
-          <div className="p-4 h-[200px]">
-            {rpsHistory.length > 2 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={rpsHistory}>
-                  <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
-                  <YAxis tick={{ fontSize: 10 }} width={30} />
-                  <Tooltip contentStyle={{ background: 'var(--background)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
-                  <Line type="monotone" dataKey="rps" stroke="#3b82f6" strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex items-center justify-center h-full text-sm text-muted-foreground">Waiting for data...</div>
-            )}
-          </div>
+        <div className="lg:col-span-2">
+          <ExpandableCard title="Requests / Second">
+            <div className="p-4 h-[200px]">
+              {rpsHistory.length > 2 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={rpsHistory}>
+                    <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
+                    <YAxis tick={{ fontSize: 10 }} width={30} />
+                    <Tooltip contentStyle={{ background: 'var(--background)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
+                    <Line type="monotone" dataKey="rps" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex items-center justify-center h-full text-sm text-muted-foreground">Waiting for data...</div>
+              )}
+            </div>
+          </ExpandableCard>
         </div>
 
         {/* Status Distribution Pie */}
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center px-5 min-h-14 border-b border-border">
-            <h3 className="text-base font-semibold">Status Codes</h3>
-          </div>
+        <ExpandableCard title="Status Codes">
           <div className="p-4 h-[200px]">
             {pieData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -118,16 +114,13 @@ export default function DashboardPage() {
               <div className="flex items-center justify-center h-full text-sm text-muted-foreground">No responses yet</div>
             )}
           </div>
-        </div>
+        </ExpandableCard>
       </div>
 
       {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Top Endpoints */}
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center px-5 min-h-14 border-b border-border">
-            <h3 className="text-base font-semibold">Top Endpoints</h3>
-          </div>
+        <ExpandableCard title="Top Endpoints">
           <div className="p-4 h-[200px]">
             {topEndpoints.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -142,13 +135,10 @@ export default function DashboardPage() {
               <div className="flex items-center justify-center h-full text-sm text-muted-foreground">No data yet</div>
             )}
           </div>
-        </div>
+        </ExpandableCard>
 
         {/* Recent Requests */}
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center px-5 min-h-14 border-b border-border">
-            <h3 className="text-base font-semibold">Recent Requests</h3>
-          </div>
+        <ExpandableCard title="Recent Requests">
           <div className="p-2">
             {recentExchanges.length > 0 ? (
               <div className="space-y-0.5">
@@ -168,26 +158,19 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
-        </div>
+        </ExpandableCard>
 
         {/* Flow Map */}
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center px-5 min-h-14 border-b border-border">
-            <h3 className="text-base font-semibold">Request Flow</h3>
-          </div>
+        <ExpandableCard title="Request Flow">
           <div className="p-2 h-[200px] overflow-auto">
             <FlowMap exchanges={exchanges} />
           </div>
-        </div>
+        </ExpandableCard>
       </div>
 
       {/* Anomalies */}
       {anomalies.length > 0 && (
-        <div className="rounded-xl border border-red-500/20 bg-card shadow-xs">
-          <div className="flex items-center gap-2 px-5 min-h-14 border-b border-border">
-            <Zap className="size-4 text-red-500" />
-            <h3 className="text-base font-semibold">Anomalies ({anomalies.length})</h3>
-          </div>
+        <ExpandableCard title={`Anomalies (${anomalies.length})`} icon={Zap} iconColor="text-red-500">
           <div className="p-3 space-y-1 max-h-[200px] overflow-y-auto">
             {anomalies.slice(-20).reverse().map((a) => (
               <div key={a.id} className={cn('flex items-center gap-2 px-3 py-2 rounded-lg text-xs', a.severity === 'critical' ? 'bg-red-500/5' : 'bg-yellow-500/5')}>
@@ -197,71 +180,48 @@ export default function DashboardPage() {
               </div>
             ))}
           </div>
-        </div>
+        </ExpandableCard>
       )}
 
       {/* Endpoint Health */}
       {exchanges.length > 0 && (
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center gap-2 px-5 min-h-14 border-b border-border">
-            <Heart className="size-4 text-green-500" />
-            <h3 className="text-base font-semibold">Endpoint Health</h3>
-          </div>
+        <ExpandableCard title="Endpoint Health" icon={Heart} iconColor="text-green-500">
           <div className="p-4">
             <HealthDashboard exchanges={exchanges} />
           </div>
-        </div>
+        </ExpandableCard>
       )}
 
       {/* Error Patterns + Rate Limits + Payload row */}
       {exchanges.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Error Patterns */}
-          <div className="rounded-xl border border-border bg-card shadow-xs">
-            <div className="flex items-center gap-2 px-5 min-h-14 border-b border-border">
-              <Bug className="size-4 text-red-500" />
-              <h3 className="text-base font-semibold">Error Patterns</h3>
-            </div>
+          <ExpandableCard title="Error Patterns" icon={Bug} iconColor="text-red-500">
             <div className="p-4 max-h-[300px] overflow-y-auto">
               <ErrorPatterns exchanges={exchanges} />
             </div>
-          </div>
+          </ExpandableCard>
 
-          {/* Rate Limit Monitor */}
-          <div className="rounded-xl border border-border bg-card shadow-xs">
-            <div className="flex items-center gap-2 px-5 min-h-14 border-b border-border">
-              <Gauge className="size-4 text-yellow-500" />
-              <h3 className="text-base font-semibold">Rate Limits</h3>
-            </div>
+          <ExpandableCard title="Rate Limits" icon={Gauge} iconColor="text-yellow-500">
             <div className="p-4 max-h-[300px] overflow-y-auto">
               <RateLimitMonitor exchanges={exchanges} />
             </div>
-          </div>
+          </ExpandableCard>
 
-          {/* Payload Analyzer */}
-          <div className="rounded-xl border border-border bg-card shadow-xs">
-            <div className="flex items-center gap-2 px-5 min-h-14 border-b border-border">
-              <FileWarning className="size-4 text-orange-500" />
-              <h3 className="text-base font-semibold">Payload Analysis</h3>
-            </div>
+          <ExpandableCard title="Payload Analysis" icon={FileWarning} iconColor="text-orange-500">
             <div className="p-4 max-h-[300px] overflow-y-auto">
               <PayloadAnalyzer exchanges={exchanges} />
             </div>
-          </div>
+          </ExpandableCard>
         </div>
       )}
 
       {/* Dependency Graph */}
       {exchanges.length > 0 && (
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="flex items-center gap-2 px-5 min-h-14 border-b border-border">
-            <GitBranch className="size-4 text-blue-500" />
-            <h3 className="text-base font-semibold">Service Dependencies</h3>
-          </div>
+        <ExpandableCard title="Service Dependencies" icon={GitBranch} iconColor="text-blue-500" expandedHeight="h-[80vh]">
           <div className="p-4">
             <DependencyGraph exchanges={exchanges} />
           </div>
-        </div>
+        </ExpandableCard>
       )}
     </div>
   );
@@ -277,5 +237,53 @@ function StatCard({ title, value, subtitle, icon: Icon, color }: { title: string
       <div className="text-2xl font-bold">{value}</div>
       <span className="text-xs text-muted-foreground mt-1">{subtitle}</span>
     </div>
+  );
+}
+
+function ExpandableCard({ title, icon: Icon, iconColor, children, expandedHeight = 'h-[70vh]' }: { title: string; icon?: React.ElementType; iconColor?: string; children: ReactNode; expandedHeight?: string }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const handleClose = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpanded(false);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setExpanded(false); };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [expanded]);
+
+  return (
+    <>
+      <div className="rounded-xl border border-border bg-card shadow-xs">
+        <div className="flex items-center px-5 min-h-14 border-b border-border">
+          {Icon && <Icon className={cn('size-4 mr-2', iconColor)} />}
+          <h3 className="text-base font-semibold flex-1">{title}</h3>
+          <button onClick={() => setExpanded(true)} className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Expand">
+            <Maximize2 className="size-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+
+      {expanded && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={handleClose}>
+          <div className={cn('w-[90vw] max-w-6xl rounded-xl border border-border bg-card shadow-xl flex flex-col', expandedHeight)} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center px-5 min-h-14 border-b border-border shrink-0">
+              {Icon && <Icon className={cn('size-4 mr-2', iconColor)} />}
+              <h3 className="text-base font-semibold flex-1">{title}</h3>
+              <button onClick={handleClose} className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Close">
+                <X className="size-5" />
+              </button>
+            </div>
+            <div className="flex-1 p-4 overflow-auto">
+              {children}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

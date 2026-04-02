@@ -1,4 +1,4 @@
-import { LayoutDashboard, Radio, Server, Target, History, Settings } from 'lucide-react';
+import { LayoutDashboard, Radio, Server, Target, History, Settings, HeartPulse, Send } from 'lucide-react';
 import { MenuConfig } from '@/config/types';
 
 export const MENU_SIDEBAR: MenuConfig = [
@@ -21,6 +21,16 @@ export const MENU_SIDEBAR: MenuConfig = [
     title: 'API Targets',
     icon: Target,
     path: '/targets',
+  },
+  {
+    title: 'API Tester',
+    icon: Send,
+    path: '/api-tester',
+  },
+  {
+    title: 'Health Monitor',
+    icon: HeartPulse,
+    path: '/health-monitor',
   },
   {
     title: 'Sessions',

@@ -34,4 +34,7 @@ Thumbs.db
 
 # Temp
 /tmp/
-httpobs-*
+wireflow-*
+
+# Examples
+examples/*/node_modules/

@@ -10,6 +10,7 @@ interface CaptureState {
   errorCount: number;
   notificationsEnabled: boolean;
   notifyOn: '4xx' | '5xx' | 'both';
+  soundEnabled: boolean;
 
   addExchange: (exchange: CapturedExchange) => void;
   updateExchange: (exchange: CapturedExchange) => void;
@@ -20,6 +21,7 @@ interface CaptureState {
   setNotes: (id: string, notes: string) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setNotifyOn: (on: '4xx' | '5xx' | 'both') => void;
+  setSoundEnabled: (enabled: boolean) => void;
   resetErrorCount: () => void;
 
   // Computed helpers
@@ -48,6 +50,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
   errorCount: 0,
   notificationsEnabled: true,
   notifyOn: 'both',
+  soundEnabled: true,
 
   addExchange: (exchange) => set((state) => {
     // Check if this is an update to an existing exchange (response arriving)
@@ -118,6 +121,7 @@ export const useCaptureStore = create<CaptureState>((set, get) => ({
 
   setNotificationsEnabled: (enabled) => set({ notificationsEnabled: enabled }),
   setNotifyOn: (on) => set({ notifyOn: on }),
+  setSoundEnabled: (enabled) => set({ soundEnabled: enabled }),
   resetErrorCount: () => set({ errorCount: 0 }),
 
   getReqPerSec: () => {

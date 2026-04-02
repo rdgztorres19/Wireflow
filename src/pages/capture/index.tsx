@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { Radio, Square, Trash2, Search, ArrowDown, Copy, X, Shield, Info, Save, Star, Bell, GitCompare, Play, FileJson, FileText, StickyNote, Filter, BarChart3, Clock, Regex } from 'lucide-react';
+import { Radio, Square, Trash2, Search, ArrowDown, Copy, X, Shield, Info, Save, Star, Bell, GitCompare, Play, FileJson, FileText, StickyNote, Filter, BarChart3, Clock, Regex, Server, Loader2 } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils';
 import { ipcClient } from '@/lib/ipc-client';
@@ -13,7 +13,8 @@ import { CorrelationTracker } from '@/components/correlation-tracker';
 import { generateJestTest, generateCurlScript } from '@/lib/test-generator';
 import { generateCurlChainScript } from '@/lib/curl-chain-generator';
 import { EndpointStats } from '@/components/endpoint-stats';
-import type { CapturedExchange, MachineConnection, ApiTarget, SavedFilter, ReplayResult } from '../../../shared/types';
+import { ProcessLogViewerButton } from '@/components/process-log-viewer';
+import type { CapturedExchange, MachineConnection, ApiTarget, SavedFilter, ReplayResult, ProcessDetail, ProcessLogResult } from '../../../shared/types';
 import { toast } from 'sonner';
 
 const METHOD_COLORS: Record<string, string> = {
@@ -81,16 +82,17 @@ export default function CapturePage() {
 
     ipcClient.onCaptureRequest((exchange) => {
       const ex = exchange as CapturedExchange;
-      store.addExchange(ex);
+      const current = useCaptureStore.getState();
+      current.addExchange(ex);
 
       // Error notifications
-      if (store.notificationsEnabled && ex.response && ex.response.statusCode >= 400) {
-        const shouldNotify = store.notifyOn === 'both' ||
-          (store.notifyOn === '4xx' && ex.response.statusCode < 500) ||
-          (store.notifyOn === '5xx' && ex.response.statusCode >= 500);
+      if (current.notificationsEnabled && ex.response && ex.response.statusCode >= 400) {
+        const shouldNotify = current.notifyOn === 'both' ||
+          (current.notifyOn === '4xx' && ex.response.statusCode < 500) ||
+          (current.notifyOn === '5xx' && ex.response.statusCode >= 500);
         if (shouldNotify) {
           toast.error(`${ex.request.method} ${ex.request.path} - ${ex.response.statusCode}`, { duration: 5000 });
-          playErrorBeep();
+          if (current.soundEnabled) playErrorBeep();
         }
       }
     });
@@ -250,103 +252,123 @@ export default function CapturePage() {
         </div>
       )}
 
-      {/* Toolbar */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {/* Multi-machine select */}
-        <div className="flex items-center gap-1">
-          {connections.map((c) => (
-            <label key={c.id} className={cn('cursor-pointer inline-flex items-center gap-1.5 h-8.5 px-3 rounded-md text-xs border transition-colors', selectedMachines.includes(c.id) ? 'border-primary bg-primary/5 text-foreground' : 'border-input bg-background text-muted-foreground hover:bg-accent')}>
-              <input type="checkbox" className="sr-only" checked={selectedMachines.includes(c.id)} onChange={() => handleMachineToggle(c.id)} disabled={store.isCapturing} />
-              <span className={cn('size-1.5 rounded-full', selectedMachines.includes(c.id) ? 'bg-primary' : 'bg-zinc-400')} />
-              {c.name}
-            </label>
-          ))}
+      {/* Toolbar Row 1: Capture controls */}
+      <div className="rounded-lg border border-border bg-card p-3 space-y-3">
+        {/* Machine selection + Start/Stop */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <span className="text-xs font-medium text-muted-foreground shrink-0">Machine:</span>
+            {connections.length > 0 ? (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {connections.map((c) => (
+                  <label key={c.id} className={cn('cursor-pointer inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border-2 transition-all', selectedMachines.includes(c.id) ? 'border-green-500 bg-green-500/10 text-green-600 dark:text-green-400' : 'border-border bg-background text-muted-foreground hover:border-muted-foreground/40')}>
+                    <input type="checkbox" className="sr-only" checked={selectedMachines.includes(c.id)} onChange={() => handleMachineToggle(c.id)} disabled={store.isCapturing} />
+                    <span className={cn('size-2 rounded-full transition-colors', selectedMachines.includes(c.id) ? 'bg-green-500' : 'bg-zinc-500')} />
+                    {c.name}
+                    <span className="text-[10px] opacity-60">({c.type})</span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <a href="#/connections" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border-2 border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary transition-colors">
+                <Server className="size-3" />
+                Add a connection first
+              </a>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!store.isCapturing ? (
+              <button className="cursor-pointer inline-flex items-center gap-2 h-9 px-4 rounded-lg text-sm font-semibold bg-green-600 text-white hover:bg-green-700 shadow-sm transition-colors" onClick={handleStart} disabled={selectedMachines.length === 0}>
+                <Radio className="size-4" />Start Capture
+              </button>
+            ) : (
+              <button className="cursor-pointer inline-flex items-center gap-2 h-9 px-4 rounded-lg text-sm font-semibold bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors" onClick={handleStop}>
+                <Square className="size-4" />Stop
+              </button>
+            )}
+            <button className="cursor-pointer inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium border border-input bg-background hover:bg-accent shadow-xs transition-colors" onClick={handleClear} title="Clear all requests">
+              <Trash2 className="size-3.5" />Clear
+            </button>
+            {exchanges.length > 0 && (
+              <button className="cursor-pointer inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium border border-input bg-background hover:bg-accent shadow-xs transition-colors" onClick={handleSaveSession} title="Save current capture as session">
+                <Save className="size-3.5" />Save
+              </button>
+            )}
+          </div>
         </div>
 
-        {!store.isCapturing ? (
-          <button className="cursor-pointer inline-flex items-center gap-2 h-8.5 px-3 rounded-md text-sm font-medium bg-green-600 text-white hover:bg-green-700 shadow-xs" onClick={handleStart}>
-            <Radio className="size-3.5" />Start
-          </button>
-        ) : (
-          <button className="cursor-pointer inline-flex items-center gap-2 h-8.5 px-3 rounded-md text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-xs" onClick={handleStop}>
-            <Square className="size-3.5" />Stop
-          </button>
-        )}
+        {/* Views + Filters + Search */}
+        <div className="flex items-center gap-2">
+          {/* View mode tabs */}
+          <div className="flex rounded-lg border border-input overflow-hidden">
+            {([['table', 'Table'], ['timeline', 'Timeline'], ['stats', 'Stats'], ['chains', 'Chains'], ['transactions', 'Txns']] as [ViewMode, string][]).map(([mode, label]) => (
+              <button key={mode} className={cn('cursor-pointer h-7 px-3 text-[11px] font-medium transition-colors', viewMode === mode ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent')} onClick={() => setViewMode(mode)}>{label}</button>
+            ))}
+          </div>
 
-        <button className="cursor-pointer inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-md text-xs border border-input bg-background hover:bg-accent shadow-xs" onClick={handleClear}><Trash2 className="size-3" />Clear</button>
-        {exchanges.length > 0 && <button className="cursor-pointer inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-md text-xs border border-input bg-background hover:bg-accent shadow-xs" onClick={handleSaveSession}><Save className="size-3" />Save</button>}
+          <div className="w-px h-5 bg-border" />
 
-        <div className="w-px h-6 bg-border" />
-
-        {/* View mode tabs */}
-        <div className="flex rounded-md border border-input overflow-hidden">
-          {([['table', 'Table'], ['timeline', 'Timeline'], ['stats', 'Stats'], ['chains', 'Chains'], ['transactions', 'Transactions']] as [ViewMode, string][]).map(([mode, label]) => (
-            <button key={mode} className={cn('cursor-pointer h-8.5 px-2.5 text-xs transition-colors', viewMode === mode ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent')} onClick={() => setViewMode(mode)}>{label}</button>
-          ))}
-        </div>
-
-        <div className="w-px h-6 bg-border" />
-
-        <select className="h-8.5 px-2 text-xs rounded-md border border-input bg-background shadow-xs" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}>
-          <option value="">All methods</option>
-          {['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].map((m) => <option key={m} value={m}>{m}</option>)}
-        </select>
-
-        <select className="h-8.5 px-2 text-xs rounded-md border border-input bg-background shadow-xs" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All status</option>
-          <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option>
-        </select>
-
-        <button className={cn('cursor-pointer size-8.5 rounded-md flex items-center justify-center border border-input shadow-xs transition-colors', bookmarkFilter ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/30' : 'bg-background text-muted-foreground hover:bg-accent')} onClick={() => setBookmarkFilter(!bookmarkFilter)} title="Show bookmarked only">
-          <Star className="size-3.5" />
-        </button>
-
-        {/* Diff button */}
-        {diffSelection.length === 2 && (
-          <button className="cursor-pointer inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-md text-xs bg-blue-600 text-white hover:bg-blue-700 shadow-xs" onClick={() => setShowDiff(true)}>
-            <GitCompare className="size-3" />Compare
-          </button>
-        )}
-        {diffSelection.length >= 2 && (
-          <button className="cursor-pointer inline-flex items-center gap-1.5 h-8.5 px-2.5 rounded-md text-xs bg-green-600 text-white hover:bg-green-700 shadow-xs" onClick={() => {
-            const selected = diffSelection.map((id) => exchanges.find((e) => e.id === id)).filter(Boolean) as CapturedExchange[];
-            const script = generateCurlChainScript(selected);
-            navigator.clipboard.writeText(script);
-            toast.success(`Flow script with ${selected.length} steps copied to clipboard`);
-          }}>
-            Flow Script
-          </button>
-        )}
-
-        {/* Saved filters dropdown */}
-        {savedFilters.length > 0 && (
-          <select className="h-8.5 px-2 text-xs rounded-md border border-input bg-background shadow-xs" value="" onChange={(e) => { const f = savedFilters.find((sf) => sf.id === e.target.value); if (f) applyFilter(f); }}>
-            <option value="">Saved filters</option>
-            {savedFilters.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+          {/* Filters */}
+          <select className="h-7 px-2 text-[11px] rounded-md border border-input bg-background" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}>
+            <option value="">All methods</option>
+            {['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-        )}
 
-        <div className="flex-1" />
+          <select className="h-7 px-2 text-[11px] rounded-md border border-input bg-background" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All status</option>
+            <option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option>
+          </select>
 
-        {/* Search with regex toggle */}
-        <div className="flex items-center gap-1 h-8.5 px-3 rounded-md border border-input bg-background shadow-xs">
-          <Search className="size-3.5 text-muted-foreground" />
-          <input ref={searchRef} className="bg-transparent text-sm outline-none w-44" placeholder={regexMode ? 'Regex pattern...' : 'Search...'} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-          {searchQuery && <button className="cursor-pointer" onClick={() => setSearchQuery('')}><X className="size-3 text-muted-foreground" /></button>}
-          <button className={cn('cursor-pointer ml-1 p-0.5 rounded', regexMode ? 'text-blue-500' : 'text-muted-foreground/40')} onClick={() => setRegexMode(!regexMode)} title="Regex mode">
-            <Regex className="size-3" />
+          <button className={cn('cursor-pointer size-7 rounded-md flex items-center justify-center border transition-colors', bookmarkFilter ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/30' : 'border-input text-muted-foreground hover:bg-accent')} onClick={() => setBookmarkFilter(!bookmarkFilter)} title="Show bookmarked only">
+            <Star className="size-3" />
+          </button>
+
+          {savedFilters.length > 0 && (
+            <select className="h-7 px-2 text-[11px] rounded-md border border-input bg-background" value="" onChange={(e) => { const f = savedFilters.find((sf) => sf.id === e.target.value); if (f) applyFilter(f); }}>
+              <option value="">Saved filters</option>
+              {savedFilters.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          )}
+
+          {/* Diff/Flow buttons */}
+          {diffSelection.length === 2 && (
+            <>
+              <div className="w-px h-5 bg-border" />
+              <button className="cursor-pointer inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium bg-blue-600 text-white hover:bg-blue-700" onClick={() => setShowDiff(true)}>
+                <GitCompare className="size-3" />Diff
+              </button>
+              <button className="cursor-pointer inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium bg-violet-600 text-white hover:bg-violet-700" onClick={() => {
+                const selected = diffSelection.map((id) => exchanges.find((e) => e.id === id)).filter(Boolean) as CapturedExchange[];
+                const script = generateCurlChainScript(selected);
+                navigator.clipboard.writeText(script);
+                toast.success(`Flow script with ${selected.length} steps copied to clipboard`);
+              }}>Flow Script</button>
+            </>
+          )}
+
+          <div className="flex-1" />
+
+          {/* Search */}
+          <div className="flex items-center gap-1 h-7 px-2.5 rounded-md border border-input bg-background min-w-[200px]">
+            <Search className="size-3 text-muted-foreground" />
+            <input ref={searchRef} className="bg-transparent text-[11px] outline-none flex-1" placeholder={regexMode ? 'Regex...' : 'Search URL, body, IP...'} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+            {searchQuery && <button className="cursor-pointer" onClick={() => setSearchQuery('')}><X className="size-2.5 text-muted-foreground" /></button>}
+            <button className={cn('cursor-pointer p-0.5 rounded', regexMode ? 'text-blue-500' : 'text-muted-foreground/30')} onClick={() => setRegexMode(!regexMode)} title="Toggle regex mode">
+              <Regex className="size-2.5" />
+            </button>
+          </div>
+
+          {searchQuery && (
+            <button className="cursor-pointer inline-flex items-center gap-1 h-7 px-2 rounded-md text-[10px] border border-input bg-background hover:bg-accent" onClick={handleSaveFilter} title="Save current filter">
+              <Filter className="size-2.5" />Save
+            </button>
+          )}
+
+          <button className={cn('cursor-pointer size-7 rounded-md flex items-center justify-center border transition-colors', autoScroll ? 'bg-primary text-primary-foreground border-primary' : 'border-input text-muted-foreground hover:bg-accent')} onClick={() => setAutoScroll(!autoScroll)} title="Auto-scroll to latest">
+            <ArrowDown className="size-3" />
           </button>
         </div>
-
-        {searchQuery && (
-          <button className="cursor-pointer inline-flex items-center gap-1 h-8.5 px-2 rounded-md text-[10px] border border-input bg-background hover:bg-accent shadow-xs" onClick={handleSaveFilter}>
-            <Filter className="size-3" />Save
-          </button>
-        )}
-
-        <button className={cn('cursor-pointer size-8.5 rounded-md flex items-center justify-center border border-input shadow-xs transition-colors', autoScroll ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent')} onClick={() => setAutoScroll(!autoScroll)} title="Auto-scroll">
-          <ArrowDown className="size-3.5" />
-        </button>
       </div>
 
       {/* Main content */}
@@ -446,9 +468,18 @@ export default function CapturePage() {
                 <Section title="Source Process">
                   <div className="grid grid-cols-[80px_1fr] gap-1 text-xs">
                     <span className="text-muted-foreground">Process</span><span className="font-mono font-bold text-violet-500">{selectedExchange.sourceProcess.name}</span>
-                    <span className="text-muted-foreground">PID</span><span className="font-mono">{selectedExchange.sourceProcess.pid}</span>
+                    <span className="text-muted-foreground">PID</span>
+                    <span className="font-mono flex items-center gap-1.5">
+                      {selectedExchange.sourceProcess.pid}
+                      <ProcessInfoButton pid={selectedExchange.sourceProcess.pid} machineId={selectedExchange.machineId} />
+                      <ProcessLogViewerButton pid={selectedExchange.sourceProcess.pid} machineId={selectedExchange.machineId} processName={selectedExchange.sourceProcess.name} />
+                    </span>
                   </div>
                 </Section>
+              )}
+              {/* Auto-fetch logs on error responses */}
+              {selectedExchange.response && selectedExchange.response.statusCode >= 400 && (
+                <ErrorLogSection exchange={selectedExchange} />
               )}
 
               {/* General */}
@@ -597,12 +628,193 @@ function VirtualTable({ exchanges, selectedId, selectedIndex, diffSelection, isC
   );
 }
 
+function ProcessInfoButton({ pid, machineId }: { pid: number; machineId: string }) {
+  const [info, setInfo] = useState<ProcessDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  const handleClick = async () => {
+    if (open) { setOpen(false); return; }
+    setLoading(true);
+    const detail = await ipcClient.getProcessInfo(pid, machineId);
+    setInfo(detail);
+    setLoading(false);
+    setOpen(true);
+  };
+
+  return (
+    <span className="relative">
+      <button
+        className={cn('cursor-pointer text-[10px] px-1.5 py-0.5 rounded border transition-colors', open ? 'bg-violet-500/10 border-violet-500/30 text-violet-500' : 'border-border text-muted-foreground hover:text-violet-500 hover:border-violet-500/30')}
+        onClick={handleClick}
+      >
+        {loading ? '...' : 'Inspect'}
+      </button>
+
+      {open && info && (
+        <div className="absolute left-0 top-7 z-50 w-[380px] rounded-lg border border-border bg-card shadow-lg p-3 space-y-3 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-sm text-violet-500">{info.name} <span className="text-muted-foreground font-normal">PID {info.pid}</span></span>
+            <button className="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => setOpen(false)}><X className="size-3" /></button>
+          </div>
+
+          {/* Command */}
+          <div>
+            <span className="text-muted-foreground text-[10px] uppercase font-semibold">Command</span>
+            <div className="font-mono bg-muted/50 rounded p-1.5 mt-0.5 break-all text-[10px]">{info.cmdline}</div>
+          </div>
+
+          {/* Grid info */}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+            <div><span className="text-muted-foreground">User:</span> <span className="font-mono">{info.user}</span></div>
+            <div><span className="text-muted-foreground">CPU:</span> <span className="font-mono">{info.cpuPercent}%</span></div>
+            <div><span className="text-muted-foreground">Memory:</span> <span className="font-mono">{info.memoryPercent}%</span></div>
+            <div><span className="text-muted-foreground">Threads:</span> <span className="font-mono">{info.threads}</span></div>
+            <div><span className="text-muted-foreground">Open FDs:</span> <span className="font-mono">{info.openFiles}</span></div>
+            <div><span className="text-muted-foreground">Parent:</span> <span className="font-mono">{info.parentName || info.parentPid}</span></div>
+          </div>
+
+          {info.cwd && (
+            <div><span className="text-muted-foreground text-[10px] uppercase font-semibold">Working Directory</span><div className="font-mono text-[10px] mt-0.5">{info.cwd}</div></div>
+          )}
+
+          <div><span className="text-muted-foreground text-[10px] uppercase font-semibold">Started</span><div className="font-mono text-[10px] mt-0.5">{info.startTime}</div></div>
+
+          {/* Listening ports */}
+          {info.ports.length > 0 && (
+            <div>
+              <span className="text-muted-foreground text-[10px] uppercase font-semibold">Listening Ports</span>
+              <div className="flex gap-1.5 mt-0.5 flex-wrap">
+                {info.ports.map((p) => (
+                  <span key={p.port} className="font-mono bg-green-500/10 text-green-500 px-1.5 py-0.5 rounded text-[10px]">:{p.port}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Environment */}
+          {Object.keys(info.env).length > 0 && (
+            <div>
+              <span className="text-muted-foreground text-[10px] uppercase font-semibold">Environment</span>
+              <div className="space-y-0.5 mt-0.5">
+                {Object.entries(info.env).map(([k, v]) => (
+                  <div key={k} className="font-mono text-[10px]"><span className="text-blue-500">{k}</span>=<span className="text-muted-foreground">{v}</span></div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Children */}
+          {info.children.length > 0 && (
+            <div>
+              <span className="text-muted-foreground text-[10px] uppercase font-semibold">Child Processes ({info.children.length})</span>
+              <div className="space-y-0.5 mt-0.5">
+                {info.children.slice(0, 10).map((c) => (
+                  <div key={c.pid} className="font-mono text-[10px]"><span className="text-violet-500">{c.name}</span> <span className="text-muted-foreground">PID {c.pid}</span></div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </span>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <div><h4 className="text-[10px] font-semibold text-muted-foreground uppercase mb-1.5">{title}</h4><div className="bg-muted/30 rounded p-2 border border-border/50">{children}</div></div>;
 }
 
 function Headers({ headers, color }: { headers: Record<string, string>; color: string }) {
   return <div className="space-y-0.5">{Object.entries(headers).map(([k, v]) => (<div key={k} className="flex text-xs gap-1"><span className={cn('font-mono font-medium shrink-0', color)}>{k}:</span><span className="font-mono break-all">{v}</span></div>))}</div>;
+}
+
+function ErrorLogSection({ exchange }: { exchange: CapturedExchange }) {
+  const [logs, setLogs] = useState<ProcessLogResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fetched, setFetched] = useState(false);
+
+  // Auto-fetch logs when there's a source process
+  useEffect(() => {
+    setLogs(null);
+    setError(null);
+    setFetched(false);
+    setLoading(false);
+  }, [exchange.id]);
+
+  const fetchLogs = async () => {
+    if (!exchange.sourceProcess) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await ipcClient.fetchProcessLogs(exchange.sourceProcess.pid, exchange.machineId);
+      setLogs(result);
+      setFetched(true);
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch logs');
+      setFetched(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Auto-fetch on first render if we have process info
+  useEffect(() => {
+    if (exchange.sourceProcess && !fetched) {
+      fetchLogs();
+    }
+  }, [exchange.id, exchange.sourceProcess]);
+
+  const runtimeLabels: Record<string, string> = {
+    systemd: 'Systemd', docker: 'Docker', pm2: 'PM2', plain: 'Process', launchd: 'LaunchDaemon', unknown: 'Unknown',
+  };
+
+  return (
+    <Section title={`Error Logs (${exchange.response?.statusCode})`}>
+      {!exchange.sourceProcess && (
+        <p className="text-xs text-muted-foreground">No source process identified. Unable to fetch logs automatically.</p>
+      )}
+
+      {loading && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+          <Loader2 className="size-3 animate-spin" />
+          Fetching process logs...
+        </div>
+      )}
+
+      {error && (
+        <div className="text-xs text-red-400 py-1">{error}</div>
+      )}
+
+      {logs && (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 text-[10px]">
+            <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 font-bold">{runtimeLabels[logs.runtime]}</span>
+            <span className="text-muted-foreground font-mono truncate">{logs.source}</span>
+            {logs.truncated && <span className="text-yellow-500">Last 100 lines</span>}
+          </div>
+          <div className="max-h-[200px] overflow-y-auto rounded bg-black/30 border border-border/50">
+            <pre className="text-[10px] font-mono leading-relaxed p-2 whitespace-pre-wrap break-all">
+              {logs.logs.split('\n').map((line, i) => {
+                const isErr = /error|exception|fatal|fail|panic|crash/i.test(line);
+                const isWarn = /warn|warning/i.test(line);
+                return (
+                  <div key={i} className={cn(
+                    isErr && 'text-red-400 bg-red-500/10',
+                    isWarn && !isErr && 'text-yellow-400 bg-yellow-500/10',
+                    !isErr && !isWarn && 'text-muted-foreground',
+                  )}>
+                    {line}
+                  </div>
+                );
+              })}
+            </pre>
+          </div>
+        </div>
+      )}
+    </Section>
+  );
 }
 
 function formatBytes(bytes: number): string {
