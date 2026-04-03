@@ -195,3 +195,38 @@ export interface ProcessLogResult {
   source: string;
   truncated: boolean;
 }
+
+// ─── MCP ────────────────────────────────────────────────────────
+export interface McpServerConnection {
+  id: string;
+  name: string;
+  transport: 'http' | 'stdio';
+  url?: string;
+  command?: string;
+  args?: string[];
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export interface McpResource {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface McpPrompt {
+  name: string;
+  description?: string;
+  arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+}
+
+export interface McpConnectResult {
+  tools: McpTool[];
+  resources: McpResource[];
+  prompts: McpPrompt[];
+}

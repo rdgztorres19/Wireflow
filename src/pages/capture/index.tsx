@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { Radio, Square, Trash2, Search, ArrowDown, Copy, X, Shield, Info, Save, Star, Bell, GitCompare, Play, FileJson, FileText, StickyNote, Filter, BarChart3, Clock, Regex, Server, Loader2 } from 'lucide-react';
+import { Radio, Square, Trash2, Search, ArrowDown, Copy, X, Shield, Info, Save, Star, Bell, GitCompare, Play, FileJson, FileText, StickyNote, Filter, BarChart3, Clock, Regex, Server, Loader2, Plug } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils';
 import { ipcClient } from '@/lib/ipc-client';
@@ -49,7 +49,7 @@ function playErrorBeep() {
   } catch { /* ignore */ }
 }
 
-type ViewMode = 'table' | 'timeline' | 'stats' | 'chains' | 'transactions';
+type ViewMode = 'table' | 'timeline' | 'stats' | 'chains' | 'transactions' | 'mcp';
 
 export default function CapturePage() {
   const store = useCaptureStore();
@@ -302,7 +302,7 @@ export default function CapturePage() {
         <div className="flex items-center gap-2">
           {/* View mode tabs */}
           <div className="flex rounded-lg border border-input overflow-hidden">
-            {([['table', 'Table'], ['timeline', 'Timeline'], ['stats', 'Stats'], ['chains', 'Chains'], ['transactions', 'Txns']] as [ViewMode, string][]).map(([mode, label]) => (
+            {([['table', 'Table'], ['timeline', 'Timeline'], ['stats', 'Stats'], ['chains', 'Chains'], ['transactions', 'Txns'], ['mcp', 'MCP']] as [ViewMode, string][]).map(([mode, label]) => (
               <button key={mode} className={cn('cursor-pointer h-7 px-3 text-[11px] font-medium transition-colors', viewMode === mode ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-accent')} onClick={() => setViewMode(mode)}>{label}</button>
             ))}
           </div>
@@ -414,6 +414,12 @@ export default function CapturePage() {
           {viewMode === 'transactions' && (
             <div className="flex-1 overflow-y-auto p-4">
               <CorrelationTracker exchanges={filteredExchanges} onSelect={setSelectedExchange} />
+            </div>
+          )}
+
+          {viewMode === 'mcp' && (
+            <div className="flex-1 overflow-y-auto p-4">
+              <McpTrafficView exchanges={filteredExchanges} onSelect={setSelectedExchange} />
             </div>
           )}
         </div>
@@ -814,6 +820,75 @@ function ErrorLogSection({ exchange }: { exchange: CapturedExchange }) {
         </div>
       )}
     </Section>
+  );
+}
+
+function McpTrafficView({ exchanges, onSelect }: { exchanges: CapturedExchange[]; onSelect: (ex: CapturedExchange) => void }) {
+  const mcpExchanges = useMemo(() => {
+    return exchanges.filter((ex) => {
+      // Check headers for MCP markers
+      const reqHeaders = ex.request.headers || {};
+      const resHeaders = ex.response?.headers || {};
+      if (reqHeaders['mcp-protocol-version'] || reqHeaders['mcp-session-id']) return true;
+      if (resHeaders['mcp-protocol-version'] || resHeaders['mcp-session-id']) return true;
+
+      // Check body for JSON-RPC MCP methods
+      const body = ex.request.body || '';
+      if (body.includes('"jsonrpc"') && (
+        body.includes('"tools/') || body.includes('"resources/') || body.includes('"prompts/') ||
+        body.includes('"initialize"') || body.includes('"notifications/')
+      )) return true;
+
+      return false;
+    });
+  }, [exchanges]);
+
+  const parseMcpMethod = (ex: CapturedExchange): string => {
+    try {
+      const body = JSON.parse(ex.request.body || '{}');
+      return body.method || 'unknown';
+    } catch { return 'unknown'; }
+  };
+
+  const METHOD_STYLE: Record<string, string> = {
+    'initialize': 'bg-zinc-500/10 text-zinc-400',
+    'tools/list': 'bg-blue-500/10 text-blue-500',
+    'tools/call': 'bg-blue-500/10 text-blue-500',
+    'resources/list': 'bg-green-500/10 text-green-500',
+    'resources/read': 'bg-green-500/10 text-green-500',
+    'prompts/list': 'bg-purple-500/10 text-purple-500',
+    'prompts/get': 'bg-purple-500/10 text-purple-500',
+    'notifications/initialized': 'bg-yellow-500/10 text-yellow-500',
+  };
+
+  if (mcpExchanges.length === 0) {
+    return (
+      <div className="text-center py-12 space-y-2">
+        <Plug className="size-8 text-muted-foreground/20 mx-auto" />
+        <p className="text-sm text-muted-foreground">No MCP traffic detected</p>
+        <p className="text-xs text-muted-foreground/60">MCP traffic is detected by headers (mcp-protocol-version, mcp-session-id) or JSON-RPC methods (tools/*, resources/*, prompts/*)</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="text-xs text-muted-foreground mb-2">{mcpExchanges.length} MCP exchanges detected</div>
+      {mcpExchanges.map((ex) => {
+        const method = parseMcpMethod(ex);
+        const sessionId = ex.request.headers['mcp-session-id'] || ex.response?.headers['mcp-session-id'] || '';
+        return (
+          <div key={ex.id} className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-accent/50 cursor-pointer text-xs" onClick={() => onSelect(ex)}>
+            <span className="text-muted-foreground font-mono w-16 shrink-0">{new Date(ex.timestamp).toLocaleTimeString()}</span>
+            <span className={cn('shrink-0 px-2 py-0.5 rounded font-mono font-bold text-[10px]', METHOD_STYLE[method] || 'bg-muted text-muted-foreground')}>{method}</span>
+            <span className="font-mono truncate flex-1 text-muted-foreground">{ex.request.path}</span>
+            {sessionId && <span className="text-[9px] text-muted-foreground/50 font-mono truncate max-w-[100px]" title={sessionId}>{sessionId.substring(0, 8)}...</span>}
+            {ex.response && <span className={cn('font-mono font-bold text-[10px]', ex.response.statusCode >= 400 ? 'text-red-500' : 'text-green-500')}>{ex.response.statusCode}</span>}
+            {ex.response && <span className="text-muted-foreground font-mono w-14 text-right">{ex.response.duration}ms</span>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

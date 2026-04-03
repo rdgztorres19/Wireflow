@@ -62,6 +62,21 @@ export const IPC_CHANNELS = {
 
   // Process Logs
   PROCESS_FETCH_LOGS: 'process:fetch-logs',
+
+  // MCP Server
+  MCP_SERVER_START: 'mcp:server:start',
+  MCP_SERVER_STOP: 'mcp:server:stop',
+  MCP_SERVER_STATUS: 'mcp:server:status',
+
+  // MCP Client
+  MCP_CLIENT_CONNECT: 'mcp:client:connect',
+  MCP_CLIENT_DISCONNECT: 'mcp:client:disconnect',
+  MCP_CLIENT_CALL_TOOL: 'mcp:client:call-tool',
+  MCP_CLIENT_READ_RESOURCE: 'mcp:client:read-resource',
+  MCP_CLIENT_GET_PROMPT: 'mcp:client:get-prompt',
+  MCP_CLIENT_LIST_TOOLS: 'mcp:client:list-tools',
+  MCP_CLIENT_LIST_RESOURCES: 'mcp:client:list-resources',
+  MCP_CLIENT_LIST_PROMPTS: 'mcp:client:list-prompts',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

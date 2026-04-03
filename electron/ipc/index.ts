@@ -6,6 +6,7 @@ import { registerSessionHandlers } from './session.handler';
 import { registerFilterHandlers } from './filter.handler';
 import { registerAnalyticsHandlers } from './analytics.handler';
 import { registerHealthHandlers } from './health.handler';
+import { registerMcpHandlers } from './mcp.handler';
 
 export function registerIpcHandlers(): void {
   registerConnectionHandlers();
@@ -16,4 +17,5 @@ export function registerIpcHandlers(): void {
   registerFilterHandlers();
   registerAnalyticsHandlers();
   registerHealthHandlers();
+  registerMcpHandlers();
 }

@@ -14,6 +14,8 @@ import type {
   HealthCheckResult,
   HealthCheckSummary,
   ProcessLogResult,
+  McpServerConnection,
+  McpConnectResult,
 } from '../../shared/types';
 
 declare global {
@@ -165,4 +167,39 @@ export const ipcClient = {
   // ─── Process Logs ──────────────────────────────────
   fetchProcessLogs: (pid: number, machineId: string): Promise<ProcessLogResult> =>
     window.electronAPI.invoke(IPC_CHANNELS.PROCESS_FETCH_LOGS, pid, machineId) as Promise<ProcessLogResult>,
+
+  // ─── MCP Server ───────────────────────────────────
+  startMcpServer: (port?: number): Promise<{ running: boolean; port: number }> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_SERVER_START, port) as Promise<{ running: boolean; port: number }>,
+
+  stopMcpServer: (): Promise<{ running: boolean }> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_SERVER_STOP) as Promise<{ running: boolean }>,
+
+  getMcpServerStatus: (): Promise<{ running: boolean; port: number }> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_SERVER_STATUS) as Promise<{ running: boolean; port: number }>,
+
+  // ─── MCP Client ───────────────────────────────────
+  mcpConnect: (config: McpServerConnection): Promise<McpConnectResult> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_CONNECT, config) as Promise<McpConnectResult>,
+
+  mcpDisconnect: (serverId: string): Promise<void> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_DISCONNECT, serverId) as Promise<void>,
+
+  mcpCallTool: (serverId: string, toolName: string, args: Record<string, unknown>): Promise<unknown> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_CALL_TOOL, serverId, toolName, args) as Promise<unknown>,
+
+  mcpReadResource: (serverId: string, uri: string): Promise<unknown> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_READ_RESOURCE, serverId, uri) as Promise<unknown>,
+
+  mcpGetPrompt: (serverId: string, name: string, args: Record<string, string>): Promise<unknown> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_GET_PROMPT, serverId, name, args) as Promise<unknown>,
+
+  mcpListTools: (serverId: string): Promise<unknown> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_LIST_TOOLS, serverId) as Promise<unknown>,
+
+  mcpListResources: (serverId: string): Promise<unknown> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_LIST_RESOURCES, serverId) as Promise<unknown>,
+
+  mcpListPrompts: (serverId: string): Promise<unknown> =>
+    window.electronAPI.invoke(IPC_CHANNELS.MCP_CLIENT_LIST_PROMPTS, serverId) as Promise<unknown>,
 };

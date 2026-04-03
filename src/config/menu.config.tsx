@@ -1,4 +1,4 @@
-import { LayoutDashboard, Radio, Server, Target, History, Settings, HeartPulse, Send } from 'lucide-react';
+import { LayoutDashboard, Radio, Server, Target, History, Settings, HeartPulse, Send, Plug } from 'lucide-react';
 import { MenuConfig } from '@/config/types';
 
 export const MENU_SIDEBAR: MenuConfig = [
@@ -31,6 +31,11 @@ export const MENU_SIDEBAR: MenuConfig = [
     title: 'Health Monitor',
     icon: HeartPulse,
     path: '/health-monitor',
+  },
+  {
+    title: 'MCP Explorer',
+    icon: Plug,
+    path: '/mcp-explorer',
   },
   {
     title: 'Sessions',
